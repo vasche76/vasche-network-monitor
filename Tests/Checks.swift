@@ -44,6 +44,24 @@ struct Checks {
     expect(
       Node(.tunnel, sample: Sample(id: .tunnel, at: now, status: .good, handshake: 181), now: now)
         .tone == .warn, "handshake age")
+    let handshake = Sample(id: .tunnel, at: now - 80, status: .good, handshake: 100)
+    let recent = Node(.tunnel, sample: handshake, now: now)
+    let idle = Node(.tunnel, sample: handshake, now: now + 1)
+    expect(recent.handshake == 180 && recent.tone == .good, "handshake boundary")
+    expect(idle.handshake == 181 && idle.tone == .warn, "idle tunnel between polls")
+    expect(handshake.handshake == 100, "age in input stays unchanged")
+    if CommandLine.arguments.count == 2 {
+      let output = try Input.read(URL(fileURLWithPath: CommandLine.arguments[1]))
+      guard let time = output.nodes.first?.at else { fatalError("Missing collector fixture") }
+      let panel = Board(output, now: time, source: .file)
+      expect(output.nodes.count == 3 && panel.nodes.filter { $0.tone == .good }.count == 3,
+             "three collector rows")
+      expect(panel.node(.router1).cpu == 17 && panel.node(.router1).ram == 25, "Keenetic")
+      expect(panel.node(.server1).service == "Xray API" && panel.node(.server1).ramMB == 24.7,
+             "Xray heap")
+      expect(panel.node(.tunnel).handshake == 52 && panel.node(.tunnel).rxKB == 21.5,
+             "WireGuard age and counters")
+    }
     expect(
       Node(.lab, sample: Sample(id: .lab, at: now, status: .bad, failed: 1), now: now).tone == .bad,
       "explicit down wins")

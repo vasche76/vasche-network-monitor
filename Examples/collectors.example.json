@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "sources": [
+    {"kind": "keenetic", "slot": "router1", "file": "system.json"},
+    {"kind": "wireguard", "slot": "tunnel", "handshakes": "handshakes.tsv", "transfer": "transfer.tsv"},
+    {"kind": "xray", "slot": "server1", "file": "stats.json"}
+  ]
+}

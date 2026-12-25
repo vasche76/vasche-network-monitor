@@ -2,7 +2,7 @@
 
 [English overview](../README.md) · [Описание по-русски](../README.ru.md)
 
-The panel reads a single JSON file. Your existing collector owns the measurements and decides how to obtain them. Keep that file outside your checkout.
+The panel reads a single JSON file. Use the included [Keenetic, WireGuard and Xray collectors](collectors.md) ([по-русски](collectors.ru.md)) or your own writer. Keep the file outside your checkout.
 
 ## One-minute example
 
@@ -43,6 +43,8 @@ Optional `title` overrides the row label. Short labels work best. Text must be n
 | `disk` | 5 min | `freeGB`, `totalGB`, `disk` (percent used) |
 
 - Each probe is an object such as `{"name":"DNS","status":"ok","ms":12}`. Latency is optional. Supply both mesh counts together.
+- `handshake` is the age in seconds **at the time of the sample**. The panel adds elapsed time on every refresh. The included WireGuard collector reports aggregate decimal KB. For `service` equal to `Xray API`, `ramMB` is Go heap allocation in decimal MB and `uptime` is StatsService uptime.
+- The optional top-level `generator` string identifies the collector's own output. The panel ignores it and accepts older files without this field.
 - Stale, future, missing and unknown readings show **No data**. The app preserves file timestamps. A new measurement on one node never renews the others.
 - Incomplete mesh coverage, a warning or failed probe, a handshake older than 180 seconds, HTTP down or failed jobs can raise an otherwise healthy row to warning. A supplied `down` status takes priority.
 - Write a temporary file in the same directory and rename it over the snapshot. The app reopens it every 15 seconds and after wake. If the file cannot be read or validated, the panel shows an error and clears the displayed values.

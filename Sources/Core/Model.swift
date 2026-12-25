@@ -203,10 +203,14 @@ struct Node {
     self.id = id
     title = input?.title ?? id.title
     stamp = input?.at
-    guard let item = input, item.status != .dim, item.at <= now, now - item.at < id.lifetime else {
+    guard var item = input, item.status != .dim, item.at <= now, now - item.at < id.lifetime else {
       tone = .dim
       sample = nil
       return
+    }
+    // Recompute from the original measurement on every refresh, even between polls.
+    if id == .tunnel, let age = item.handshake {
+      item.handshake = age + Int(now - item.at)
     }
     sample = item
     let probes: [Tone] = [item.primary?.status ?? .dim, item.secondary?.status ?? .dim]

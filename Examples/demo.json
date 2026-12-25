@@ -28,7 +28,7 @@
       "cpu": 43, "ram": 57, "ramMB": 1167, "freeGB": 86.9, "uptime": 7820, "service": "Build"
     },
     {
-      "id": "tunnel", "title": "WireGuard", "at": 1700003160, "status": "ok",
+      "id": "tunnel", "title": "WireGuard", "at": 1700003400, "status": "ok",
       "handshake": 47, "rxKB": 8528, "txKB": 1254
     },
     {

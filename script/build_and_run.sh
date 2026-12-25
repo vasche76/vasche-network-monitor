@@ -33,8 +33,8 @@ plist() {
   <key>CFBundleIdentifier</key><string>$3</string>
   <key>CFBundleName</key><string>$4</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>1</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleShortVersionString</key><string>0.2.0</string>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSMultipleInstancesProhibited</key><true/>
   <key>LSUIElement</key><true/>
@@ -56,7 +56,15 @@ if [[ "$mode" == --preview ]]; then
 fi
 if [[ "$mode" == --verify ]]; then
   compile Sources/Core/*.swift Tests/Checks.swift -o "$stage/checks"
-  "$stage/checks"
+  if /usr/bin/python3 -BS -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
+    temp=$(mktemp -d)
+    trap 'rm -f "$temp/collectors.json"; rmdir "$temp"' EXIT
+    /usr/bin/python3 -BS -m collectors --demo --output "$temp/collectors.json"
+    "$stage/checks" "$temp/collectors.json"
+  else
+    echo "Skipping collector integration test (requires Python 3.9+)."
+    "$stage/checks"
+  fi
 fi
 mkdir -p "$app/Contents/MacOS" "$panel/Contents/MacOS" "$panel/Contents/Resources"
 plist "$panel" MonitorPanel io.github.vasche76.network-monitor.panel 'Monitor Panel'

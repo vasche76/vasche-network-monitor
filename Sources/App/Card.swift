@@ -161,7 +161,7 @@ private struct Servers: View {
         Bar(percent: n.cpu, color: Paint.mint).frame(width: 46)
       }.frame(width: 61, alignment: .leading)
       VStack(alignment: .leading, spacing: 2) {
-        Text(Monitor.pct(n.ram))
+        Text(n.service == "Xray API" && n.ram == nil ? "Go heap" : Monitor.pct(n.ram))
         Text(measurement(n.ramMB, tr("MB", "МБ"))).font(.system(size: 11.5, weight: .medium))
           .foregroundStyle(Paint.muted)
       }.frame(width: 80, alignment: .leading)

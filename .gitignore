@@ -14,5 +14,13 @@ xcuserdata/
 # Keep real snapshots out of source control.
 *.json
 !Examples/demo.json
+!Examples/collectors.example.json
+*.tsv
+*.conf
+*.token
+*.secret
+__pycache__/
+*.py[cod]
+.venv/
 *.zip
 *.csv
