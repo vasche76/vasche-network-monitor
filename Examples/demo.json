@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "router1", "title": "Studio", "at": 1700002860, "status": "ok",
+      "cpu": 12, "ram": 38, "ramMB": 389, "uptime": 342136,
+      "primary": {"name": "VPN", "status": "ok", "ms": 48},
+      "secondary": {"name": "DNS", "status": "ok", "ms": 12},
+      "meshOnline": 3, "meshTotal": 3
+    },
+    {
+      "id": "router2", "title": "Workshop", "at": 1700002800, "status": "ok",
+      "cpu": 26, "ram": 54, "ramMB": 553, "uptime": 128399,
+      "primary": {"name": "VPN", "status": "ok", "ms": 67},
+      "secondary": {"name": "DNS", "status": "ok", "ms": 16},
+      "meshOnline": 2, "meshTotal": 3
+    },
+    {
+      "id": "server1", "title": "Edge", "at": 1700003160, "status": "ok",
+      "cpu": 19, "ram": 34, "ramMB": 696, "freeGB": 42.6, "uptime": 983739, "service": "Caddy"
+    },
+    {
+      "id": "server2", "title": "Storage", "at": 1700003160, "status": "ok",
+      "cpu": 8, "ram": 63, "ramMB": 2580, "freeGB": 836, "uptime": 1520700, "service": "NFS"
+    },
+    {
+      "id": "server3", "title": "Worker", "at": 1700003100, "status": "ok",
+      "cpu": 43, "ram": 57, "ramMB": 1167, "freeGB": 86.9, "uptime": 7820, "service": "Build"
+    },
+    {
+      "id": "tunnel", "title": "WireGuard", "at": 1700003160, "status": "ok",
+      "handshake": 47, "rxKB": 8528, "txKB": 1254
+    },
+    {
+      "id": "web", "title": "Web", "at": 1700003340, "status": "ok",
+      "platform": "Linux", "http": "up", "cpu": 11, "ram": 29, "disk": 35,
+      "totalGB": 80, "freeGB": 52, "uptime": 725823
+    },
+    {"id": "lab", "title": "Job queue", "at": 1700003280, "status": "ok", "queue": 2, "failed": 0},
+    {"id": "mac", "at": 1700003400, "status": "ok", "cores": 10, "uptime": 29445},
+    {"id": "disk", "at": 1700003400, "status": "ok", "disk": 29, "freeGB": 710, "totalGB": 1000}
+  ]
+}
