@@ -108,7 +108,17 @@ struct Checks {
     try FileManager.default.createSymbolicLink(at: temp, withDestinationURL: fixture)
     rejected("symlink") { try Input.read(temp) }
     rejected("directory") { try Input.read(dir) }
-    let stats = try Input.load(source: .mac, file: nil, demo: nil, now: now)
+    expect(Source.needsSetup(saved: nil, seen: false), "first run opens source chooser")
+    expect(!Source.needsSetup(saved: nil, seen: true), "dismissal is remembered")
+    for mode in [Source.demo, .mac, .file] {
+      expect(!Source.needsSetup(saved: mode.rawValue, seen: false), "preserve existing source")
+    }
+    let stats = try Snapshot.local(at: now, cores: 4, uptime: 320, size: 200e9, free: 20e9)
+    expect(stats.nodes[0].cores == 4 && stats.nodes[0].uptime == 320, "synthetic Mac readings")
+    expect(stats.nodes[1].status == .warn && stats.nodes[1].disk == 90, "disk near capacity")
+    rejected("impossible volume") {
+      try Snapshot.local(at: now, cores: 4, uptime: 320, size: 20, free: 21)
+    }
     expect(stats.nodes.map(\.id) == [.mac, .disk], "no fabricated data in Mac mode")
     _ = try parsed(stats.nodes)
     let executable = URL(fileURLWithPath: CommandLine.arguments[0])

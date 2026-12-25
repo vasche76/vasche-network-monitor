@@ -150,14 +150,20 @@ struct Snapshot: Codable {
 
   static func thisMac(at now: Int64) throws -> Snapshot {
     let process = ProcessInfo.processInfo
-    let host = Sample(
-      id: .mac, at: now, status: .good, title: tr("This Mac", "Этот Mac"),
-      uptime: Int(process.systemUptime), cores: process.activeProcessorCount)
     let attributes = try FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory())
     guard let size = (attributes[.systemSize] as? NSNumber)?.doubleValue,
       let free = (attributes[.systemFreeSize] as? NSNumber)?.doubleValue,
       size > 0, (0...size).contains(free)
     else { throw InputError.unavailable }
+    return try local(at: now, cores: process.activeProcessorCount, uptime: Int(process.systemUptime),
+                     size: size, free: free)
+  }
+
+  static func local(at now: Int64, cores: Int, uptime: Int, size: Double, free: Double) throws -> Snapshot {
+    guard cores > 0, uptime >= 0, size.isFinite, size > 0, (0...size).contains(free)
+    else { throw InputError.unavailable }
+    let host = Sample(id: .mac, at: now, status: .good, title: tr("This Mac", "Этот Mac"),
+                      uptime: uptime, cores: cores)
     let used = (1 - free / size) * 100
     let drive = Sample(
       id: .disk, at: now, status: used >= 90 ? .warn : .good,
@@ -182,6 +188,9 @@ enum InputError: Error {
 
 enum Source: String {
   case demo, mac, file
+  static func needsSetup(saved: String?, seen: Bool) -> Bool {
+    !seen && saved.flatMap(Source.init(rawValue:)) == nil
+  }
   var label: String {
     switch self {
     case .demo: return tr("Demo", "Демо")

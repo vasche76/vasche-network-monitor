@@ -1,46 +1,46 @@
 # Vasche Network Monitor
 
-[Читать по-русски](README.ru.md) · [Collectors](docs/collectors.md) · [Snapshot format](docs/snapshots.md)
+**A desktop dashboard for your Mac and home network.** See when each router, server and tunnel last reported. Old measurements fade to “No data” so you can tell a quiet network from a stalled collector.
 
-A small SwiftUI panel for people who run a few routers, servers and services and want to see them from their Mac desktop. Each row has its own measurement time. When a collector stops updating a device, the panel stops showing that device as healthy.
+[**Download v0.3.0 for Mac**](https://github.com/vasche76/vasche-network-monitor/releases/download/v0.3.0/Vasche-Network-Monitor-0.3.0-universal.zip) · [Release notes and checksum](https://github.com/vasche76/vasche-network-monitor/releases/tag/v0.3.0) · [Читать по-русски](README.ru.md)
+
+macOS 15+ · Intel and Apple Silicon · English and Russian · **Free for non-commercial use**
 
 <p align="center">
-  <img src="docs/preview.png" width="520" alt="Demo panel with two routers, a mesh warning, three servers, WireGuard, a web service, a job queue, a Mac and storage">
+  <img src="docs/preview.png" width="510" alt="Offline demo showing two routers, three servers, WireGuard, web and lab services, a Mac and its disk. Workshop reports two of three mesh nodes.">
 </p>
 
-The amber dot in **Workshop** means only two of its three mesh nodes are reporting. Both probes still pass. The example uses fictional data.
+The amber dot beside **Workshop** means only two of its three mesh nodes are reporting. Both probes still pass. All readings here are fictional.
 
-## Try it
+## Install in three steps
 
-Use macOS 15 or later with Xcode Command Line Tools and Swift 6.1 or later. The build targets the current Mac, either Intel or Apple Silicon.
+1. Download the **Universal ZIP** above. It contains the same app for both Mac processors. Quit the old version before replacing it.
+2. Unzip it and drag **Vasche Network Monitor.app** into **Applications**. Open the app. No installer, account, Python or Xcode is required for the packaged panel.
+3. Choose a source. **Try the demo** shows ten simulated devices immediately. **This Mac** shows uptime, CPU cores and available disk space. **Open a JSON snapshot** reads a file supplied by your own collector.
 
-```sh
-git clone https://github.com/vasche76/vasche-network-monitor.git
-cd vasche-network-monitor
-bash script/build_and_run.sh
-```
+**First launch on macOS.** The app has an ad hoc signature and has not been notarized by Apple. Gatekeeper may block the download. Check the [release checksum](https://github.com/vasche76/vasche-network-monitor/releases/tag/v0.3.0) and review [Apple’s guidance](https://support.apple.com/en-us/102445) before deciding whether to open it. You can also [build from source](#build-from-source). Keep system security protections enabled.
 
-The first launch opens **Demo**. Right-click the panel or click the waveform in the menu bar to choose a source. The UI follows the Mac’s preferred language, with English and Russian included.
+<p align="center">
+  <img src="docs/setup.png" width="455" alt="Choose a data source on first launch, with a choice of Demo, This Mac and a local JSON file">
+</p>
 
-| Source | What you see |
-| --- | --- |
-| Demo | Ten simulated devices. Only this mode moves the sample dates forward. |
-| This Mac | Uptime, active CPU cores and space on the home volume. The other eight rows stay empty. |
-| Open JSON file… | A local snapshot from your collector, refreshed every 15 seconds and after wake. [Try one server in a minute](docs/snapshots.md). |
+Click the waveform in the menu bar or right-click the panel to reopen the chooser. Closing it leaves Demo active on a new installation. Upgrades remember your previous source. An invalid file will not replace the current one.
 
-The panel reads measurements. It does not scan a network, sign in to a router, or upload data. No backend, account or third-party packages are required. The panel remembers the selected source, local file path and window preferences on your Mac. Switching to Demo or This Mac clears the saved file path.
+## Connect your network
 
-## Keenetic, WireGuard and Xray
+The app reads [snapshot v1](docs/snapshots.md) every 15 seconds and after wake. You can use an existing writer or the optional [Python collectors](docs/collectors.md) from the source repository. They run separately on macOS or Linux with Python 3.9+. They never start automatically with the panel.
 
-Version **0.2.0** adds three optional [Python collectors](docs/collectors.md). Run any combination with Python 3.9+ on macOS or Linux. The SwiftUI app still works on its own.
-
-| Module | What it measures | Sources |
+| Module | What you see | Inputs |
 | --- | --- | --- |
-| Keenetic | Router CPU, memory and uptime | HTTPS RCI or a local export |
-| WireGuard | Oldest handshake and total sent and received bytes | Two selective `wg show` queries or two TSV exports |
-| Xray-core | Stats API availability, uptime and Go heap size | `xray api statssys` on loopback or a JSON export |
+| Keenetic | CPU, memory and uptime for up to two routers | HTTPS RCI or a local export |
+| WireGuard | Oldest handshake age and aggregate traffic on one interface | Two limited `wg show` queries or two TSV exports |
+| Xray-core | Stats API availability, uptime and allocated Go heap for up to three servers | Local `xray api statssys` or JSON exports |
 
-Try all three offline from the project directory. This uses synthetic inputs and requires no device access.
+[Try all three offline in one minute](docs/collectors.md#try-a-complete-file-based-setup). The four local rows can be supplied by your own writer. Only Demo populates all ten automatically. The application stores the chosen mode, local file path and window preferences on your Mac. Switching to Demo or This Mac clears the saved file path. [Privacy and release checks](docs/security.md)
+
+### Keenetic, WireGuard and Xray
+
+For a quick offline test of the parsers, run this from the source directory. Open the printed path in the panel to see three synthetic readings.
 
 ```sh
 folder="$(mktemp -d)" || exit 1
@@ -48,22 +48,33 @@ python3 -B -m collectors --demo --output "$folder/demo.json" &&
   printf '%s\n' "$folder/demo.json"
 ```
 
-Choose **Open JSON file…** in the panel, press **⌘⇧G** and paste the printed path. You should see three demo rows. [Connect your own sources](docs/collectors.md) when ready.
-
 ## Day to day
 
-- Click to refresh and drag to reposition. Use the menu to change the size, float over windows or reset the position.
-- **Hide panel** keeps it running. **Quit Vasche Monitor** also stops the launcher. After a crash the launcher retries after 6, 20 and 60 seconds. A fourth failure within five minutes pauses retries.
-- For optional startup at login, quit the panel, copy the **outer** app from `.build/<architecture>/Vasche Network Monitor.app` to Applications, and add that copy under **System Settings → General → Login Items & Extensions**. The build does not register a login item.
-- Quit before rebuilding. To remove an installed copy, remove its login item if added and move the app to Trash.
+- Click to refresh, drag to move and use the menu to change the size, float over windows or reset the position.
+- **Hide panel** keeps it running. **Quit Vasche Monitor** stops the launcher too. After a crash it retries after 6, 20 and 60 seconds. A fourth failure in five minutes pauses retries.
+- Optional startup is under **System Settings → General → Login Items & Extensions**. Choose the app in Applications. Nothing is registered automatically. To uninstall, quit, remove any login item you added and move the app to Trash.
 
-## Verify the build
+## Build from source
+
+Use macOS 15+, Xcode Command Line Tools and Swift 6.1 or later. These commands build for your Mac.
+
+```sh
+git clone https://github.com/vasche76/vasche-network-monitor.git
+cd vasche-network-monitor
+bash script/build_and_run.sh
+```
+
+For local checks without opening windows, run the following commands in the repository.
 
 ```sh
 bash script/build_and_run.sh --verify
 python3 -B -m unittest discover -s Tests -p 'test_collectors.py'
 ```
 
-The first command checks the app and its signature without opening a window. With system Python 3.9+ it also passes the collector demo through the Swift decoder. The second runs the offline adapter tests. Use `--build-only` to skip tests or `--preview` to render the demo from the SwiftUI view.
+Use `--build-only` for a native build without tests, `--preview` to render the synthetic screenshots or `--release` to build and validate the universal ZIP and checksum in `.build/release/`. Packaging requires system Python 3.9+.
 
-The local build is ad hoc signed. This repository distributes source only. The project currently has no license.
+## Use and feedback
+
+You may download, build and run this project free of charge for **non-commercial use only**. No license key is required.
+
+[Report an issue](https://github.com/vasche76/vasche-network-monitor/issues) with your macOS version, processor family and steps to reproduce using Demo. Keep personal screenshots, logs and network configuration private.

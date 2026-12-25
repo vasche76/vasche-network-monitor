@@ -17,6 +17,7 @@ import UniformTypeIdentifiers
     prefs.set(kind.rawValue, forKey: "source")
     if let file { prefs.set(file.path, forKey: "file") } else { prefs.removeObject(forKey: "file") }
     board = Board(nil, now: Monitor.now, source: kind)
+    updated?()
     refresh()
   }
 
@@ -105,6 +106,8 @@ private struct DesktopCard: View {
   private var panel: DesktopWindow!
   private var item: NSStatusItem!
   private var timer: Timer?
+  private var setup: NSWindow?
+  private var selection: Task<Void, Never>?
   private let menu = NSMenu()
   private var size: NSSize {
     let visible = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1300, height: 800)
@@ -182,6 +185,32 @@ private struct DesktopCard: View {
     RunLoop.main.add(scheduled, forMode: .common)
     timer = scheduled
     live.refresh()
+    if Source.needsSetup(saved: defaults.string(forKey: "source"), seen: defaults.bool(forKey: "seenSetup")) {
+      showSetup()
+    }
+  }
+
+  @objc private func showSetup() {
+    if setup == nil {
+      let card = SetupCard { [weak self] choice in
+        switch choice {
+        case .demo: self?.useDemo()
+        case .mac: self?.useMac()
+        case .file: self?.chooseFile()
+        }
+      }
+      let window = NSWindow(contentViewController: NSHostingController(rootView: card))
+      window.styleMask = [.titled, .closable]
+      window.appearance = NSAppearance(named: .darkAqua)
+      window.title = "Vasche Network Monitor"
+      window.isReleasedWhenClosed = false
+      if let view = window.contentView { window.setContentSize(view.fittingSize) }
+      window.center()
+      setup = window
+    }
+    NSApp.activate()
+    setup?.makeKeyAndOrderFront(nil)
+    defaults.set(true, forKey: "seenSetup")
   }
 
   private func updateToolTip() {
@@ -248,14 +277,15 @@ private struct DesktopCard: View {
     show()
     savePosition()
   }
-  @objc func useDemo() {
-    live.select(.demo)
+  private func selectSource(_ kind: Source, file: URL? = nil) {
+    selection?.cancel()
+    selection = nil
+    setup?.orderOut(nil)
+    live.select(kind, file: file)
     show()
   }
-  @objc func useMac() {
-    live.select(.mac)
-    show()
-  }
+  @objc func useDemo() { selectSource(.demo) }
+  @objc func useMac() { selectSource(.mac) }
   @objc func chooseFile() {
     let picker = NSOpenPanel()
     picker.canChooseDirectories = false
@@ -265,9 +295,28 @@ private struct DesktopCard: View {
       "Choose a local JSON snapshot. The panel rereads it every 15 seconds.",
       "Выберите локальный файл JSON. Панель читает его каждые 15 секунд.")
     NSApp.activate()
-    if picker.runModal() == .OK, let url = picker.url {
-      live.select(.file, file: url)
-      show()
+    selection?.cancel()
+    guard picker.runModal() == .OK, let url = picker.url else { return }
+    // A bad file must never replace a working selection or its saved preference.
+    selection = Task { [weak self] in
+      let result = await Task.detached(priority: .userInitiated) {
+        Result { try Input.read(url) }
+      }.value
+      guard !Task.isCancelled, let self else { return }
+      self.selection = nil
+      switch result {
+      case .success:
+        self.selectSource(.file, file: url)
+      case .failure(let error):
+        let alert = NSAlert()
+        alert.messageText = tr("Cannot open this snapshot", "Не удалось открыть файл")
+        alert.informativeText = ((error as? InputError) ?? .unavailable).message
+          + "\n" + tr("Your previous source is still selected.", "Прежний источник сохранён.")
+        alert.addButton(withTitle: tr("Choose another…", "Выбрать другой…"))
+        alert.addButton(withTitle: tr("Cancel", "Отмена"))
+        NSApp.activate()
+        if alert.runModal() == .alertFirstButtonReturn { self.chooseFile() }
+      }
     }
   }
   @objc func quit() { NSApp.terminate(nil) }
@@ -280,9 +329,11 @@ private struct DesktopCard: View {
       m.state = on ? .on : .off
       menu.addItem(m)
     }
-    add("Vasche Network Monitor")
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    add("Vasche Network Monitor " + version)
     if let issue = live.board.issue { add(issue.message) }
     menu.addItem(.separator())
+    add(tr("Choose a data source…", "Выбрать источник данных…"), #selector(showSetup))
     add(Source.demo.label, #selector(useDemo), live.source == .demo)
     add(Source.mac.label, #selector(useMac), live.source == .mac)
     add(tr("Open JSON file…", "Открыть файл JSON…"), #selector(chooseFile), live.source == .file)
@@ -303,6 +354,7 @@ private struct DesktopCard: View {
     return true
   }
   func applicationWillTerminate(_ notification: Notification) {
+    selection?.cancel()
     timer?.invalidate()
     NotificationCenter.default.removeObserver(self)
     NSWorkspace.shared.notificationCenter.removeObserver(self)

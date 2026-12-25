@@ -5,8 +5,8 @@ export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 cd "$(dirname "$0")/.."
 mode="${1:-run}"
 case "$mode" in
-  run|--verify|--build-only|--preview) ;;
-  *) echo "Usage: $0 [--build-only|--verify|--preview]" >&2; exit 64 ;;
+  run|--verify|--build-only|--preview|--release) ;;
+  *) echo "Usage: $0 [--build-only|--verify|--preview|--release]" >&2; exit 64 ;;
 esac
 machine=$(uname -m)
 arch="${ARCH:-$machine}"
@@ -14,6 +14,7 @@ case "$arch" in arm64|x86_64) ;; *) echo "Unsupported CPU" >&2; exit 64 ;; esac
 if [[ "$arch" != "$machine" && "$mode" != --build-only ]]; then
   echo 'Use --build-only for another CPU.' >&2; exit 64
 fi
+if [[ "$mode" == --release ]]; then arch=universal; fi
 umask 077
 mkdir -p .build
 stage=$(mktemp -d "$PWD/.build/build.XXXXXXXX")
@@ -22,7 +23,20 @@ panel="$app/Contents/Helpers/MonitorPanel.app"
 target="$PWD/.build/$arch/Vasche Network Monitor.app"
 compile() {
   xcrun swiftc -swift-version 5 -parse-as-library -target "$arch-apple-macosx15.0" \
-    -whole-module-optimization -O -module-cache-path "$PWD/.build/cache" "$@"
+    -whole-module-optimization -O -file-prefix-map "$PWD=." -module-cache-path "$PWD/.build/cache" "$@"
+}
+build_binary() {
+  local output="$1"
+  shift
+  if [[ "$arch" == universal ]]; then
+    (arch=x86_64; compile "$@" -o "$output.x86_64")
+    (arch=arm64; compile "$@" -o "$output.arm64")
+    xcrun lipo -create "$output.x86_64" "$output.arm64" -output "$output"
+    rm "$output.x86_64" "$output.arm64"
+    xcrun lipo "$output" -verify_arch x86_64 arm64
+  else
+    compile "$@" -o "$output"
+  fi
 }
 plist() {
   cat > "$1/Contents/Info.plist" <<PLIST
@@ -33,8 +47,10 @@ plist() {
   <key>CFBundleIdentifier</key><string>$3</string>
   <key>CFBundleName</key><string>$4</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>2</string>
-  <key>CFBundleShortVersionString</key><string>0.2.0</string>
+  <key>CFBundleVersion</key><string>3</string>
+  <key>CFBundleIconFile</key><string>AppIcon.icns</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>ru</string></array>
+  <key>CFBundleShortVersionString</key><string>0.3.0</string>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSMultipleInstancesProhibited</key><true/>
   <key>LSUIElement</key><true/>
@@ -46,16 +62,21 @@ PLIST
 }
 sign() {
   codesign --force --sign - --timestamp=none --options runtime "$1"
-  codesign --verify --strict --deep "$1"
+  codesign --verify --strict --deep --all-architectures "$1"
 }
 if [[ "$mode" == --preview ]]; then
-  compile Sources/Core/*.swift Sources/App/Card.swift Tests/Preview.swift -o "$stage/preview"
+  compile Sources/Core/*.swift Sources/App/Card.swift Sources/App/Setup.swift Tests/Preview.swift -o "$stage/preview"
   mkdir -p docs
   TZ=UTC "$stage/preview" -AppleLanguages '(en)'
+  "$stage/preview" --setup -AppleLanguages '(en)'
+  "$stage/preview" --setup -AppleLanguages '(ru)'
   exit 0
 fi
-if [[ "$mode" == --verify ]]; then
-  compile Sources/Core/*.swift Tests/Checks.swift -o "$stage/checks"
+if [[ "$mode" == --verify || "$mode" == --release ]]; then
+  (arch="$machine"; compile Sources/Core/*.swift Tests/Checks.swift -o "$stage/checks")
+  if [[ "$mode" == --release ]]; then
+    /usr/bin/python3 -BS -m unittest discover -s Tests -p 'test_collectors.py'
+  fi
   if /usr/bin/python3 -BS -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
     temp=$(mktemp -d)
     trap 'rm -f "$temp/collectors.json"; rmdir "$temp"' EXIT
@@ -66,18 +87,30 @@ if [[ "$mode" == --verify ]]; then
     "$stage/checks"
   fi
 fi
-mkdir -p "$app/Contents/MacOS" "$panel/Contents/MacOS" "$panel/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$panel/Contents/MacOS" "$panel/Contents/Resources" \
+  "$app/Contents/Resources"
+(arch="$machine"; compile script/AppIcon.swift -o "$stage/artwork")
+"$stage/artwork" "$app/Contents/Resources/AppIcon.icns"
+cp "$app/Contents/Resources/AppIcon.icns" "$panel/Contents/Resources/"
 plist "$panel" MonitorPanel io.github.vasche76.network-monitor.panel 'Monitor Panel'
 plist "$app" NetworkMonitor io.github.vasche76.network-monitor 'Vasche Network Monitor'
 cp Examples/demo.json "$panel/Contents/Resources/"
-compile Sources/Core/*.swift Sources/App/*.swift -o "$panel/Contents/MacOS/MonitorPanel"
+build_binary "$panel/Contents/MacOS/MonitorPanel" Sources/Core/*.swift Sources/App/*.swift
 sign "$panel"
-hash=$(codesign -dv --verbose=4 "$panel" 2>&1 | sed -n 's/^CDHash=//p')
-[[ "$hash" =~ ^[0-9a-f]{40}$ ]]
-printf 'enum PanelBuild { static let hash = "%s" }\n' "$hash" >"$stage/PanelBuild.swift"
-compile Sources/Core/*.swift Sources/Launcher/*.swift "$stage/PanelBuild.swift" -o "$app/Contents/MacOS/NetworkMonitor"
+slices=("$arch")
+if [[ "$arch" == universal ]]; then slices=(x86_64 arm64); fi
+{
+  printf 'enum PanelBuild { static let hashes = [\n'
+  for slice in "${slices[@]}"; do
+    hash=$(codesign -d --arch "$slice" --verbose=4 "$panel" 2>&1 | sed -n 's/^CDHash=//p')
+    [[ "$hash" =~ ^[0-9a-f]{40}$ ]]
+    printf '  "%s",\n' "$hash"
+  done
+  printf '] }\n'
+} >"$stage/PanelBuild.swift"
+build_binary "$app/Contents/MacOS/NetworkMonitor" Sources/Core/*.swift Sources/Launcher/*.swift "$stage/PanelBuild.swift"
 sign "$app"
-if [[ "$mode" == --verify ]]; then
+if [[ "$mode" == --verify || "$mode" == --release ]]; then
   "$app/Contents/MacOS/NetworkMonitor" --check-signature
 fi
 mkdir -p "$PWD/.build/$arch"
@@ -86,4 +119,7 @@ if [[ -e "$target" || -L "$target" ]]; then
 fi
 mv "$app" "$target"
 echo "Built $target"
+if [[ "$mode" == --release ]]; then
+  /usr/bin/python3 -IBS script/package.py "$target" "$PWD/.build/release"
+fi
 if [[ "$mode" == run ]]; then open "$target"; fi

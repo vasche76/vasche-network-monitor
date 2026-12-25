@@ -7,11 +7,20 @@ enum Panel {
   static let executable = url.appendingPathComponent("Contents/MacOS/MonitorPanel")
 
   static func verify(_ bundle: URL) -> Bool {
+    // Foundation can spell the same temporary folder two different ways.
+    // Normalize the installation root first. No component inside the app may be a symlink.
+    let root = Bundle.main.bundleURL.resolvingSymlinksInPath()
+    var expected = root
+    for component in ["Contents", "Helpers", "MonitorPanel.app", "Contents", "MacOS", "MonitorPanel"] {
+      expected.appendPathComponent(component)
+      var info = stat()
+      guard lstat(expected.path, &info) == 0, (info.st_mode & S_IFMT) != S_IFLNK else { return false }
+    }
     let path = bundle.appendingPathComponent("Contents/MacOS/MonitorPanel")
-    guard bundle.path == bundle.resolvingSymlinksInPath().path,
-      path.path == path.resolvingSymlinksInPath().path
-    else { return false }
-    let rule = "identifier \"\(id)\" and cdhash H\"\(PanelBuild.hash)\""
+    guard expected.path == path.resolvingSymlinksInPath().path else { return false }
+    // Each signed slice has its own CodeDirectory. Validate all of them.
+    let allowed = PanelBuild.hashes.map { "cdhash H\"\($0)\"" }.joined(separator: " or ")
+    let rule = "identifier \"\(id)\" and (\(allowed))"
     var ticket: SecRequirement?
     var obj: SecStaticCode?
     guard SecRequirementCreateWithString(rule as CFString, SecCSFlags(), &ticket) == errSecSuccess,
@@ -69,8 +78,8 @@ enum Panel {
       let alert = NSAlert()
       alert.messageText = "Vasche Network Monitor"
       alert.informativeText = tr(
-        "Panel signature mismatch. Rebuild the app.",
-        "Подпись панели не совпадает. Соберите приложение заново.")
+        "Panel signature mismatch. Download a fresh copy or rebuild the app.",
+        "Подпись панели не совпадает. Скачайте приложение заново или пересоберите его.")
       alert.runModal()
       NSApp.terminate(nil)
       return
