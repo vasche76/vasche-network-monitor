@@ -1,0 +1,18 @@
+# Build products and local editor state
+.build/
+.DS_Store
+*.app/
+*.dSYM/
+*.xcuserstate
+xcuserdata/
+.codex/
+.env*
+*.key
+*.pem
+*.log
+
+# Keep real snapshots out of source control.
+*.json
+!Examples/demo.json
+*.zip
+*.csv
