@@ -10,10 +10,11 @@ import tempfile
 import time
 import unicodedata
 
-from . import keenetic, wireguard, xray
+from . import keenetic, timemachine, wireguard, xray
 from .common import MAX_AGE, decode, file_path, read_file, require
 
-ADAPTERS = {"keenetic": keenetic, "wireguard": wireguard, "xray": xray}
+ADAPTERS = {"keenetic": keenetic, "wireguard": wireguard, "xray": xray,
+            "timemachine": timemachine}
 EXPECTED = (OSError, ValueError, TypeError, KeyError, RecursionError, OverflowError,
             subprocess.SubprocessError, http.client.HTTPException)
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,7 +27,7 @@ def configure(config):
     require(isinstance(data, dict) and set(data) == {"version", "sources"})
     require(type(data["version"]) is int and data["version"] == 1)
     sources = data["sources"]
-    require(isinstance(sources, list) and 1 <= len(sources) <= 6)
+    require(isinstance(sources, list) and 1 <= len(sources) <= 7)
     inputs, slots = [config], set()
     for source in sources:
         require(isinstance(source, dict))
@@ -78,7 +79,9 @@ def normalized(path):
     return unicodedata.normalize("NFC", os.path.realpath(path)).casefold()
 
 
-def check_output(path, inputs, marker):
+def check_output(path, inputs, marker, backup=None):
+    timemachine.check_output(path, backup)
+    require(os.path.realpath(path.parent) == str(path.parent))
     require(path.suffix == ".json" and path not in inputs and path.parent.is_dir())
     # Also handle volumes where different letter cases refer to the same folder.
     require(not any(parent.samefile(ROOT) for parent in path.parents))
@@ -101,11 +104,13 @@ def check_output(path, inputs, marker):
             and previous.get("version") == 1 and isinstance(previous.get("nodes"), list))
 
 
-def write_snapshot(path, inputs, marker, nodes):
+def write_snapshot(path, inputs, marker, nodes, backup=None, summary=None):
     payload = {"version": 1, "generator": marker, "nodes": nodes}
+    if summary is not None:
+        payload["backups"] = summary
     buf = (json.dumps(payload, allow_nan=False, separators=(",", ":")) + "\n").encode()
     require(len(buf) <= MAX_SNAPSHOT)
-    check_output(path, inputs, marker)
+    check_output(path, inputs, marker, backup)
     fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".vnm-")
     try:
         with os.fdopen(fd, "wb") as stream:
@@ -132,11 +137,45 @@ def prepare(config_name, output_name):
         folder = config.parent
         sources, inputs = configure(config)
         marker = "vnm-collectors/live"
-    check_output(output, inputs, marker)
+    backup = next((s for s in sources if s["kind"] == "timemachine"), None)
+    network = [s for s in sources if s is not backup]
+    check_output(output, inputs, marker, backup)
+    next_scan, summary, scan_failed = 0, None, False
 
-    def update():
-        nodes, failed = collect(sources, folder) if sources else (demo(), [])
-        write_snapshot(output, inputs, marker, nodes)
+    def update(interval=None):
+        nonlocal next_scan, summary, scan_failed
+        latest = None
+
+        def refresh():
+            nonlocal latest
+            latest = collect(network, folder)
+            write_snapshot(output, inputs, marker, latest[0], backup, summary)
+
+        if backup and time.monotonic() >= next_scan:
+            # Keep publishing good network readings even when the share stalls.
+            repeat = bool(interval and network)
+            if repeat:
+                refresh()
+            try:
+                if repeat:
+                    summary = timemachine.collect(backup, folder, interval=interval, refresh=refresh)
+                else:
+                    summary = timemachine.collect(backup, folder)
+                scan_failed = False
+            except EXPECTED:
+                # Preserve the last successful measurement with its original timestamp.
+                scan_failed = True
+            next_scan = time.monotonic() + timemachine.INTERVAL
+        if sources:
+            nodes, failed = latest or collect(network, folder)
+            if summary and summary["at"] > int(time.time()):
+                summary, scan_failed = None, True
+            if scan_failed or (summary and int(time.time()) - summary["at"] >= MAX_AGE):
+                failed.append("backups")
+        else:
+            nodes, failed = demo(), []
+            summary = timemachine.demo(nodes[0]["at"])
+        write_snapshot(output, inputs, marker, nodes, backup, summary)
         return failed
 
     return update

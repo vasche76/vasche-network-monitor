@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [По-русски](collectors.ru.md) · [Snapshot v1](snapshots.md)
 
-One foreground command turns local exports or live queries into one small JSON file. Choose any subset of the six network slots. The four local rows stay empty in this file. The panel’s **This Mac** mode is a separate source. If you already have a writer for all ten rows, use the parser functions below inside that writer.
+One foreground command turns local exports or live queries into one small JSON file. Choose any subset of the six network slots, the optional [Time Machine source](backups.md) on macOS, or both. The four local rows stay empty in this file. The panel’s **This Mac** mode is a separate source. If you already have a writer for all ten rows, use the parser functions below inside that writer.
 
 Run from the checkout with Python 3.9+ on macOS or Linux. Only the standard library is needed for file input. The desktop panel runs on macOS. The collector never registers a login item. It contacts devices only when you configure and run a live source.
 
@@ -22,7 +22,7 @@ python3 -B -m collectors --config "$folder/config.json" --output "$folder/status
   printf '%s\n' "$folder/status.json"
 ```
 
-In the panel choose **Open JSON file…**, press **⌘⇧G**, and paste the printed path. Router A should show 17% CPU, WireGuard should show 21.5 KB received and Server A should show 24.7 MB of Go heap. The file timestamps stay fixed. For an even shorter offline test see [Demo](../README.md#keenetic-wireguard-and-xray).
+In the panel choose **Open JSON file…**, press **⌘⇧G**, and paste the printed path. Router A should show 17% CPU, WireGuard should show 21.5 KB received and Server A should show 24.7 MB of Go heap. The file timestamps stay fixed. For an even shorter offline test see [Demo](../README.md#offline-example).
 
 ## Choose sources
 
@@ -72,6 +72,10 @@ xray api statssys --server=127.0.0.1:8080 --timeout=3
 
 Keep the API on loopback. A `file` can instead contain the command’s JSON response. A usable response includes `Uptime` in seconds for the stats service and `Alloc` in bytes of allocated Go heap. The panel labels this memory separately. No host CPU or system RAM percentage is inferred. A green row confirms that the stats API responded. Traffic routing is untested. No user counters are queried or reset.
 
+### Time Machine on macOS
+
+Use the single `backups` slot with a mounted SMB or AFP share. Choose one to four public-facing labels and map each to an archive name or `null` for a spare row. The [backup guide](backups.md) includes a complete example and explains how to distinguish a recent measurement from a recent backup.
+
 ### Local execution and SSH
 
 Omit `ssh` for local WireGuard and Xray commands. Otherwise use a trusted noninteractive OpenSSH alias with a previously verified host key and sufficient read access. The remote executable must be on the noninteractive PATH. The adapter never runs `sudo`, prompts for a password, updates host keys or forwards the agent. Use only a trusted PATH and SSH configuration. The adapter supplies a minimal child environment without router tokens. A failed query shows no data for that slot.
@@ -87,9 +91,9 @@ python3 -B -m collectors --config "$folder/config.json" --output "$folder/status
 Omit `--watch` for a single pass. The interval is a delay of 30–86,400 seconds between passes. Stop with **Ctrl+C**. Restart to reload configuration. The Mac rereads the file every 15 seconds and after wake. If the collector runs elsewhere, arrange a private local copy on the Mac that preserves measurement times. The collector does not upload files.
 
 - Give one writer a dedicated new `.json` path outside the checkout. Updates replace that file atomically with owner-only permissions (`0600`). An existing output must carry the same `generator` marker. Use different paths for demo and live output.
-- Inputs are limited to 256 KiB each. Exports must be regular files. Keep the original measurement time as the file modification time when copying. Retouching an old export would make it appear fresh.
+- Network inputs are limited to 256 KiB each. Exports must be regular files. Keep the original measurement time as the file modification time when copying. Retouching an old export would make it appear fresh.
 - At two hours a network sample expires. Failed sources are omitted or marked `unknown`. Successful rows continue to update. Error messages use slot IDs and omit targets, raw data and command output.
-- Single-pass exit codes are `0` for a complete snapshot (including warnings), `1` for missing or stale data and `2` for usage, configuration or output errors. Watch mode retries incomplete passes. A configuration or output error stops the process.
+- Single-pass exit codes are `0` for a complete snapshot (including warnings), `1` for missing or stale data and `2` for usage, configuration or output errors. Watch mode retries incomplete passes. Backup measurements have a separate hourly interval. A configuration or output error stops the process.
 
 ## Integrating into an existing writer
 

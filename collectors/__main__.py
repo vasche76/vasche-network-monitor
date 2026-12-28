@@ -30,7 +30,7 @@ def main(argv=None):
     try:
         update = prepare(opts.config, opts.output)
         while True:
-            failed = update()
+            failed = update(opts.watch)
             if failed:
                 print("Missing or stale data for " + ", ".join(failed), file=sys.stderr)
             if opts.watch is None:

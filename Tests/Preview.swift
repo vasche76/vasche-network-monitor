@@ -21,7 +21,7 @@ struct RenderPreview {
     if CommandLine.arguments.contains("--setup") {
       try write(SetupCard { _ in }, to: tr("docs/setup.png", "docs/setup.ru.png"))
     } else {
-      try write(LargeCard(board: board), to: "docs/preview.png")
+      try write(LargeCard(board: board), to: tr("docs/preview.png", "docs/preview.ru.png"))
     }
   }
 }

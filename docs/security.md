@@ -10,9 +10,11 @@ The panel has no telemetry, updater or automatic network discovery. It does not 
 
 Optional [Python collectors](collectors.md) run separately from the source checkout. They can contact explicitly configured endpoints when you run them. Keep tokens out of files and command lines. Use a trusted configuration, verified HTTPS certificates and previously authenticated SSH destinations. Do not send raw exports, keys, logs or personal screenshots to this project.
 
+The optional [Time Machine source](backups.md) reads allocation data and completion metadata from explicitly mapped packages. A scan can generate traffic on the mounted share. Package names and mount paths remain in your local configuration. Display labels, timestamps, sizes and counts are visible in the JSON file. Use neutral labels, keep the output private and place it on a separate local volume. A second viewer only needs the snapshot.
+
 ## Check the download
 
-Download both the ZIP and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/vasche76/vasche-network-monitor/releases/tag/v0.3.0). In that folder run this optional integrity check.
+Download both the ZIP and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/vasche76/vasche-network-monitor/releases/tag/v0.4.0). In that folder run this optional integrity check.
 
 ```sh
 shasum -a 256 -c SHA256SUMS.txt
@@ -28,6 +30,8 @@ The ZIP contains a Universal 2 launcher and its signed panel, their icons, prope
 
 В приложении нет телеметрии, автоматического поиска устройств и фонового обновления программы. Оно не добавляет объекты входа и не запускает сборщики. [Модули на Python](collectors.ru.md) запускаются отдельно. При прямом опросе они обращаются к указанным устройствам. Держи конфигурацию и выгрузки в личной папке вне проекта и облачных каталогов. Для сообщений об ошибках используй демо. Не публикуй свои ключи, журналы и снимки реальной панели.
 
-Скачай ZIP и `SHA256SUMS.txt` из [одного релиза](https://github.com/vasche76/vasche-network-monitor/releases/tag/v0.3.0). Для проверки можно выполнить в папке загрузки команду из блока выше. После имени архива должно появиться `OK`. При несовпадении суммы не открывай архив. Сумма подтверждает совпадение байтов с опубликованным значением. Подлинность разработчика она не удостоверяет.
+[Модуль Time Machine](backups.ru.md) читает сведения о занятом месте и завершённых копиях только для указанных пакетов. Проверка может создавать трафик на подключённом томе. Реальные имена пакетов и путь подключения остаются в локальной конфигурации. В JSON видны подписи, время, размеры и количество копий. Выбирай нейтральные подписи, а сводку храни в личной папке на отдельном локальном томе. Второму Mac достаточно самой сводки.
+
+Скачай ZIP и `SHA256SUMS.txt` из [одного релиза](https://github.com/vasche76/vasche-network-monitor/releases/tag/v0.4.0). Для проверки можно выполнить в папке загрузки команду из блока выше. После имени архива должно появиться `OK`. При несовпадении суммы не открывай архив. Сумма подтверждает совпадение байтов с опубликованным значением. Подлинность разработчика она не удостоверяет.
 
 Программа запуска проверяет идентификатор и подпись встроенной панели. При сборке проверяются обе архитектуры, а затем копия, распакованная из ZIP. Подпись локальная, без Developer ID и нотариализации Apple. macOS может запретить запуск. Оставь защиту включённой и ознакомься с [рекомендациями Apple](https://support.apple.com/ru-ru/102445).

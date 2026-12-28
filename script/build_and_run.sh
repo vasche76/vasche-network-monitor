@@ -21,8 +21,28 @@ stage=$(mktemp -d "$PWD/.build/build.XXXXXXXX")
 app="$stage/Vasche Network Monitor.app"
 panel="$app/Contents/Helpers/MonitorPanel.app"
 target="$PWD/.build/$arch/Vasche Network Monitor.app"
+# Some Command Line Tools installs define SwiftBridging in two module maps.
+# Mask the duplicate only for these compiler invocations. Leave the SDK untouched.
+flags=(-swift-version 5 -parse-as-library)
+mapdir=/Library/Developer/CommandLineTools/usr/include/swift
+if [[ "$(xcrun -f swiftc)" == /Library/Developer/CommandLineTools/* ]] &&
+   [[ -f "$mapdir/bridging.modulemap" && -f "$mapdir/module.modulemap" ]] &&
+   grep -Eq '^[[:space:]]*module[[:space:]]+SwiftBridging[[:space:]]*[{]' "$mapdir/bridging.modulemap" &&
+   grep -Eq '^[[:space:]]*module[[:space:]]+SwiftBridging[[:space:]]*[{]' "$mapdir/module.modulemap"; then
+  printf '%s\n' '// SwiftBridging is provided by bridging.modulemap.' >"$stage/empty.modulemap"
+  /usr/bin/python3 -IBS - "$mapdir" "$stage" <<'PY'
+import json
+from pathlib import Path
+import sys
+maps, build = map(Path, sys.argv[1:])
+overlay = {"version": 0, "roots": [{"type": "file", "name": str(maps / "module.modulemap"),
+                                    "external-contents": str(build / "empty.modulemap")}]}
+(build / "map.json").write_text(json.dumps(overlay), encoding="utf-8")
+PY
+  flags+=(-vfsoverlay "$stage/map.json" -Xcc -ivfsoverlay -Xcc "$stage/map.json")
+fi
 compile() {
-  xcrun swiftc -swift-version 5 -parse-as-library -target "$arch-apple-macosx15.0" \
+  xcrun swiftc "${flags[@]}" -target "$arch-apple-macosx14.0" \
     -whole-module-optimization -O -file-prefix-map "$PWD=." -module-cache-path "$PWD/.build/cache" "$@"
 }
 build_binary() {
@@ -47,11 +67,11 @@ plist() {
   <key>CFBundleIdentifier</key><string>$3</string>
   <key>CFBundleName</key><string>$4</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>3</string>
+  <key>CFBundleVersion</key><string>4</string>
   <key>CFBundleIconFile</key><string>AppIcon.icns</string>
   <key>CFBundleLocalizations</key><array><string>en</string><string>ru</string></array>
-  <key>CFBundleShortVersionString</key><string>0.3.0</string>
-  <key>LSMinimumSystemVersion</key><string>15.0</string>
+  <key>CFBundleShortVersionString</key><string>0.4.0</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSMultipleInstancesProhibited</key><true/>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
@@ -68,6 +88,7 @@ if [[ "$mode" == --preview ]]; then
   compile Sources/Core/*.swift Sources/App/Card.swift Sources/App/Setup.swift Tests/Preview.swift -o "$stage/preview"
   mkdir -p docs
   TZ=UTC "$stage/preview" -AppleLanguages '(en)'
+  TZ=UTC "$stage/preview" -AppleLanguages '(ru)'
   "$stage/preview" --setup -AppleLanguages '(en)'
   "$stage/preview" --setup -AppleLanguages '(ru)'
   exit 0
@@ -75,7 +96,7 @@ fi
 if [[ "$mode" == --verify || "$mode" == --release ]]; then
   (arch="$machine"; compile Sources/Core/*.swift Tests/Checks.swift -o "$stage/checks")
   if [[ "$mode" == --release ]]; then
-    /usr/bin/python3 -BS -m unittest discover -s Tests -p 'test_collectors.py'
+    /usr/bin/python3 -BS -m unittest discover -s Tests -p 'test*.py'
   fi
   if /usr/bin/python3 -BS -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
     temp=$(mktemp -d)

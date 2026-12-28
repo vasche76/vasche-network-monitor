@@ -1,4 +1,4 @@
-"""Validation and bounded I/O shared by the three adapters."""
+"""Validation and bounded I/O shared by the adapters."""
 
 import json
 import os
@@ -78,7 +78,7 @@ def check_ssh(source):
         require(isinstance(alias, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}", alias))
 
 
-def command(source, args):
+def command(source, args, *, timeout=TIMEOUT):
     """Only callers with fixed commands and validated parameters may use this helper."""
     check_ssh(source)
     env = {"PATH": os.environ.get("PATH", os.defpath), "LC_ALL": "C"}
@@ -96,7 +96,7 @@ def command(source, args):
     with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, env=env) as process:
         try:
-            deadline = time.monotonic() + TIMEOUT
+            deadline = time.monotonic() + timeout
             result = bytearray()
             with selectors.DefaultSelector() as selector:
                 selector.register(process.stdout, selectors.EVENT_READ)

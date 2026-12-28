@@ -18,7 +18,7 @@ struct SetupCard: View {
       }.padding(.bottom, 22)
       VStack(spacing: 10) {
         option(.demo, "play.circle.fill", Paint.mint, tr("Try the demo", "Посмотреть демо"),
-          tr("Explore ten simulated devices offline.", "Десять вымышленных устройств. Интернет не нужен."))
+          tr("Explore ten devices and a sample backup volume.", "Десять вымышленных устройств и диск с копиями."))
         option(.mac, "desktopcomputer", Paint.sky, Source.mac.label,
           tr("See uptime, CPU cores and available disk space.", "Время работы, число ядер и свободное место на диске."))
         option(.file, "doc.text", Paint.violet, tr("Open a JSON snapshot…", "Открыть файл JSON…"),

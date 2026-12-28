@@ -48,6 +48,7 @@ enum Tone: String, Codable, CaseIterable {
 }
 
 enum Monitor {
+  static var displayLocale: Locale { Locale(identifier: tr("en_US", "ru_RU")) }
   static var now: Int64 { Int64(Date().timeIntervalSince1970) }
   static func stamp(_ value: Int64?, now: Int64) -> String {
     guard let value else { return "—" }
@@ -60,7 +61,7 @@ enum Monitor {
   }
   static func number(_ value: Double?) -> String {
     guard let value else { return "—" }
-    return value.formatted(.number.precision(.fractionLength(0...1)))
+    return value.formatted(.number.precision(.fractionLength(0...1)).locale(displayLocale))
   }
   static func pct(_ value: Double?) -> String {
     value == nil ? "—" : number(value) + "%"
@@ -122,6 +123,8 @@ struct Sample: Codable {
 struct Snapshot: Codable {
   var version = 1
   var nodes: [Sample]
+  var backups: BackupSummary?
+  var invalidBackups = false
   static let maxBytes = 65_536
 
   static func parse(_ data: Data) throws -> Snapshot {
@@ -139,13 +142,12 @@ struct Snapshot: Codable {
 
   // The bundled fixture is the only input whose dates are relative.
   func preview(at now: Int64) -> Snapshot {
-    let anchor = nodes.map(\.at).max() ?? now
-    return Snapshot(
-      nodes: nodes.map { item in
-        var shifted = item
-        shifted.at = now - (anchor - item.at)
-        return shifted
-      })
+    let anchor = nodes.map(\.at).max() ?? backups?.at ?? now
+    let delta = now - anchor
+    var copy = self
+    for i in copy.nodes.indices { copy.nodes[i].at += delta }
+    copy.backups?.shiftDemo(by: delta)
+    return copy
   }
 
   static func thisMac(at now: Int64) throws -> Snapshot {
@@ -247,6 +249,7 @@ struct Board {
   let now: Int64
   let source: Source
   let issue: InputError?
+  let backups: BackupDisplay
   var latest: Int64? { nodes.compactMap(\.stamp).filter { $0 <= now }.max() }
   var stamp: String { Monitor.stamp(latest, now: now) }
 
@@ -254,6 +257,7 @@ struct Board {
     self.now = now
     self.source = source
     self.issue = issue
+    backups = BackupDisplay(snapshot, now: now)
     nodes = Slot.allCases.map { slot in
       Node(slot, sample: snapshot?.nodes.first { $0.id == slot }, now: now)
     }

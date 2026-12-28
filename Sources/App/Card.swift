@@ -330,6 +330,113 @@ private struct LocalStatus: View {
   }
 }
 
+private struct BackupCard: View {
+  let display: BackupDisplay
+
+  private func timestamp(_ seconds: Int64) -> String {
+    let format = DateFormatter()
+    format.locale = Monitor.displayLocale
+    format.timeZone = .autoupdatingCurrent
+    format.dateFormat = tr("MMM d, yyyy HH:mm", "dd.MM.yyyy HH:mm")
+    return format.string(from: Date(timeIntervalSince1970: Double(seconds)))
+  }
+
+  private func storage(_ bytes: Int64) -> String {
+    let scale: Double
+    let unit: String
+    switch bytes {
+    case 0, 1_000_000_000..<10_000_000_000_000:
+      scale = 1e9
+      unit = tr("GB", "ГБ")
+    case 1..<1_000:
+      scale = 1
+      unit = tr("B", "Б")
+    case 1_000..<1_000_000:
+      scale = 1e3
+      unit = tr("KB", "КБ")
+    case 1_000_000..<1_000_000_000:
+      scale = 1e6
+      unit = tr("MB", "МБ")
+    default:
+      scale = 1e12
+      unit = tr("TB", "ТБ")
+    }
+    return (Double(bytes) / scale).formatted(.number.precision(.fractionLength(0...2)).locale(Monitor.displayLocale))
+      + " " + unit
+  }
+
+  private func lastCopy(_ item: BackupSummary.Archive) -> String {
+    if let last = item.last { return timestamp(last) }
+    if item.bytes == nil { return tr("No archive", "Нет архива") }
+    return tr("None completed", "Завершённых нет")
+  }
+
+  private func columns(_ title: String, _ size: String, _ count: String, _ last: String) -> some View {
+    HStack(spacing: 5) {
+      Text(title).frame(width: 132, alignment: .leading).help(title)
+      Text(size).frame(width: 98, alignment: .trailing)
+      Text(count).frame(width: 67, alignment: .trailing)
+      Text(last).frame(maxWidth: .infinity, alignment: .trailing)
+    }
+  }
+
+  private func warning(_ text: String) -> some View {
+    HStack(spacing: 8) {
+      Image(systemName: "exclamationmark.triangle")
+      Text(tr("Backups", "Резервные копии")).fontWeight(.semibold)
+      Spacer(minLength: 4)
+      Text(text)
+    }.font(.system(size: 13)).foregroundStyle(Tone.warn.ink)
+  }
+
+  private func readings(_ summary: BackupSummary, stale: Bool) -> some View {
+    let measured = stale ? tr("Stale", "Данные устарели") : tr("Measured", "Замер")
+    let used = tr("Used ", "Занято ") + storage(summary.usedBytes)
+      + tr(" of ", " из ") + storage(summary.totalBytes)
+    return VStack(alignment: .leading, spacing: 5) {
+      HStack(spacing: 7) {
+        Image(systemName: "clock.arrow.circlepath").foregroundStyle(Paint.sky)
+        Text(tr("Backups", "Резервные копии")).font(.system(size: 14, weight: .semibold))
+        Spacer(minLength: 3)
+        Text(measured + " · " + timestamp(summary.at))
+          .foregroundStyle(stale ? Tone.warn.ink : Paint.muted)
+      }.frame(height: 17)
+      HStack(spacing: 6) {
+        Text(used).foregroundStyle(Paint.muted)
+        Spacer(minLength: 2)
+        Text(tr("Free ", "Свободно ") + storage(summary.freeBytes))
+          .foregroundStyle(stale ? Paint.muted : Paint.mint)
+      }.frame(height: 16)
+      Bar(percent: Double(summary.usedBytes) / Double(summary.totalBytes) * 100,
+          color: stale ? Paint.muted : Paint.sky)
+      columns(tr("Device", "Устройство"), tr("Archive", "Архив"),
+              tr("Copies", "Копий"), tr("Last completed", "Последняя копия"))
+        .font(.system(size: 11.5, weight: .medium)).foregroundStyle(Paint.muted).frame(height: 14)
+      ForEach(summary.archives) { item in
+        let count = item.bytes == nil ? "—" : item.count.formatted(.number.locale(Monitor.displayLocale))
+        columns(item.title, item.bytes.map(storage) ?? "—", count, lastCopy(item))
+          .foregroundStyle(stale || item.bytes == nil ? Paint.muted : Paint.text)
+          .frame(height: 16)
+          .accessibilityElement(children: .combine)
+      }
+    }.font(.system(size: 12.5, weight: .medium)).monospacedDigit()
+  }
+
+  var body: some View {
+    Group {
+      switch display {
+      case .hidden: EmptyView()
+      case .invalid: warning(tr("Check backup fields in JSON", "Проверьте поля копий в JSON"))
+      case .future: warning(tr("Measurement is in the future", "Замер датирован будущим"))
+      case .measured(let summary, let stale): readings(summary, stale: stale)
+      }
+    }
+    .padding(.horizontal, 14)
+    .frame(height: PanelLayout(display).backupHeight)
+    .modifier(CardBack())
+  }
+}
+
 private struct Top: View {
   let board: Board
   let hovered: Bool
@@ -374,8 +481,6 @@ private struct Top: View {
 }
 
 struct LargeCard: View {
-  static let width: CGFloat = 520
-  static let height: CGFloat = 716
   let board: Board
   var hovered = false
 
@@ -389,9 +494,10 @@ struct LargeCard: View {
       Servers(board: board)
       Tunnel(node: board.node(.tunnel), now: board.now)
       LocalStatus(board: board)
+      if PanelLayout(board.backups).backupHeight > 0 { BackupCard(display: board.backups) }
     }
     .lineLimit(1).minimumScaleFactor(0.82)
-    .padding(.horizontal, 16).frame(width: Self.width, height: Self.height)
+    .padding(.horizontal, 16).frame(width: PanelLayout.width, height: PanelLayout(board.backups).height)
     .foregroundStyle(Paint.text)
     .background(
       LinearGradient(
@@ -411,7 +517,7 @@ struct FittedCard: View {
   var hovered = false
   var body: some View {
     GeometryReader { geo in
-      let factor = min(geo.size.width / LargeCard.width, geo.size.height / LargeCard.height)
+      let factor = min(geo.size.width / PanelLayout.width, geo.size.height / PanelLayout(board.backups).height)
       LargeCard(board: board, hovered: hovered)
         .scaleEffect(factor)
         .frame(width: geo.size.width, height: geo.size.height)

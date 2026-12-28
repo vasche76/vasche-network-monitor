@@ -33,8 +33,9 @@ def validate(app):
     require((app / EXAMPLE).read_bytes() == Path("Examples/demo.json").read_bytes())
     for prefix in ("", PANEL):
         info = plistlib.loads((app / prefix / COMMON[0]).read_bytes())
-        require(info["CFBundleShortVersionString"] == "0.3.0")
-        require(info["LSMinimumSystemVersion"] == "15.0")
+        require(info["CFBundleShortVersionString"] == "0.4.0")
+        require(info["CFBundleVersion"] == "4")
+        require(info["LSMinimumSystemVersion"] == "14.0")
         subprocess.run(["/usr/bin/codesign", "--verify", "--strict", "--deep",
                         "--all-architectures", app / prefix], check=True)
     for executable in EXECUTABLES:
@@ -54,10 +55,10 @@ def package(app, output):
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output) as stage:
         folder = Path(stage).resolve()
-        target = folder / "Vasche-Network-Monitor-0.3.0-universal.zip"
+        target = folder / "Vasche-Network-Monitor-0.4.0-universal.zip"
         with zipfile.ZipFile(target, "x", compression=zipfile.ZIP_DEFLATED) as archive:
             for name in sorted(FILES):
-                info = zipfile.ZipInfo(APP + "/" + name, date_time=(2026, 12, 25, 0, 0, 0))
+                info = zipfile.ZipInfo(APP + "/" + name, date_time=(2026, 12, 28, 0, 0, 0))
                 info.create_system = 3
                 mode = 0o755 if name in EXECUTABLES else 0o644
                 info.external_attr = (stat.S_IFREG | mode) << 16

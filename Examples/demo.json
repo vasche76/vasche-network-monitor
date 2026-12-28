@@ -20,7 +20,7 @@
       "cpu": 19, "ram": 34, "ramMB": 696, "freeGB": 42.6, "uptime": 983739, "service": "Caddy"
     },
     {
-      "id": "server2", "title": "Storage", "at": 1700003160, "status": "ok",
+      "id": "server2", "title": "Vault", "at": 1700003160, "status": "ok",
       "cpu": 8, "ram": 63, "ramMB": 2580, "freeGB": 836, "uptime": 1520700, "service": "NFS"
     },
     {
@@ -36,8 +36,19 @@
       "platform": "Linux", "http": "up", "cpu": 11, "ram": 29, "disk": 35,
       "totalGB": 80, "freeGB": 52, "uptime": 725823
     },
-    {"id": "lab", "title": "Job queue", "at": 1700003280, "status": "ok", "queue": 2, "failed": 0},
+    {"id": "lab", "at": 1700003280, "status": "ok", "queue": 2, "failed": 0},
     {"id": "mac", "at": 1700003400, "status": "ok", "cores": 10, "uptime": 29445},
     {"id": "disk", "at": 1700003400, "status": "ok", "disk": 29, "freeGB": 710, "totalGB": 1000}
-  ]
+  ],
+  "backups": {
+    "at": 1700003280,
+    "totalBytes": 2000000000000,
+    "freeBytes": 714800000000,
+    "archives": [
+      {"title": "Studio", "bytes": 742600000000, "last": 1700001900, "count": 42},
+      {"title": "Workshop", "bytes": 374200000000, "last": 1699940700, "count": 17},
+      {"title": "Mobile", "bytes": 28500000000, "last": null, "count": 0},
+      {"title": "Spare", "bytes": null, "last": null, "count": 0}
+    ]
+  }
 }

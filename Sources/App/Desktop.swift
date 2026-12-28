@@ -57,7 +57,8 @@ private struct DesktopCard: View {
   var showMenu: ((NSEvent) -> Void)?
   var positionChanged: (() -> Void)?
   private var anchor: NSPoint?
-  private var start: NSPoint = .zero
+  var drag: ((NSPoint, NSPoint, NSRect) -> Void)?
+  private var grab: NSPoint = .zero
   private var moved = false
   override var canBecomeKey: Bool { false }
   override var canBecomeMain: Bool { false }
@@ -73,7 +74,8 @@ private struct DesktopCard: View {
         return
       }
       anchor = NSEvent.mouseLocation
-      start = frame.origin
+      let local = event.locationInWindow
+      grab = NSPoint(x: local.x / frame.width, y: local.y / frame.height)
       moved = false
     case .leftMouseDragged:
       guard let p = anchor else { return }
@@ -82,9 +84,8 @@ private struct DesktopCard: View {
       let dy = point.y - p.y
       if !moved && hypot(dx, dy) < 4 { return }
       moved = true
-      let origin = NSPoint(x: start.x + dx, y: start.y + dy)
       if let display = NSScreen.screens.first(where: { $0.frame.contains(point) }) {
-        setFrameOrigin(Self.fit(origin, frame.size, display.visibleFrame))
+        drag?(point, grab, display.visibleFrame)
       }
     case .leftMouseUp:
       guard anchor != nil else { return }
@@ -92,11 +93,6 @@ private struct DesktopCard: View {
       if moved { positionChanged?() } else if event.clickCount == 1 { refresh?() }
     default: super.sendEvent(event)
     }
-  }
-  static func fit(_ p: NSPoint, _ size: NSSize, _ rect: NSRect) -> NSPoint {
-    NSPoint(
-      x: max(rect.minX, min(p.x, rect.maxX - size.width)),
-      y: max(rect.minY, min(p.y, rect.maxY - size.height)))
   }
 }
 @MainActor final class DesktopDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -109,13 +105,10 @@ private struct DesktopCard: View {
   private var setup: NSWindow?
   private var selection: Task<Void, Never>?
   private let menu = NSMenu()
-  private var size: NSSize {
-    let visible = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1300, height: 800)
-    let factor = min(
-      defaults.bool(forKey: "enlarged") ? 1.16 : 1.0,
-      (visible.width - 32) / LargeCard.width, (visible.height - 32) / LargeCard.height)
-    return NSSize(width: LargeCard.width * factor, height: LargeCard.height * factor)
-  }
+  private var initialOrigin: NSPoint?
+  private var layout: PanelLayout { PanelLayout(live.board.backups) }
+  private var enlarged: Bool { defaults.bool(forKey: "enlarged") }
+
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.disableRelaunchOnLogin()
     NSApp.setActivationPolicy(.accessory)
@@ -126,9 +119,16 @@ private struct DesktopCard: View {
     held = lock
     let display = NSScreen.main ?? NSScreen.screens.first
     guard let display = display else { exit(1) }
-    let visible = display.visibleFrame
+    var initial = layout.frame(in: display.visibleFrame, enlarged: enlarged)
+    if let saved = defaults.string(forKey: "position") {
+      let point = NSPointFromString(saved)
+      if let on = NSScreen.screens.first(where: { $0.frame.contains(point) }) {
+        initialOrigin = point
+        initial = layout.frame(in: on.visibleFrame, enlarged: enlarged, origin: point)
+      }
+    }
     let box = DesktopWindow(
-      contentRect: NSRect(origin: .zero, size: size),
+      contentRect: initial,
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     panel = box
     box.title = "Vasche Network Monitor"
@@ -147,15 +147,15 @@ private struct DesktopCard: View {
     host.sizingOptions = []
     host.setAccessibilityLabel("Vasche Network Monitor")
     box.contentView = host
-    box.setContentSize(size)
-    var origin = NSPoint(x: visible.maxX - size.width - 24, y: visible.maxY - size.height - 24)
-    if let saved = defaults.string(forKey: "position") {
-      let point = NSPointFromString(saved)
-      if let on = NSScreen.screens.first(where: { $0.frame.contains(point) }) {
-        origin = DesktopWindow.fit(point, size, on.visibleFrame)
-      }
+    box.setFrame(initial, display: false)
+    box.drag = { [weak self] point, grab, visible in
+      guard let self else { return }
+      self.initialOrigin = nil
+      let size = self.layout.size(in: visible, enlarged: self.enlarged)
+      let origin = NSPoint(x: point.x - grab.x * size.width, y: point.y - grab.y * size.height)
+      let frame = self.layout.frame(in: visible, enlarged: self.enlarged, origin: origin)
+      self.panel.setFrame(frame, display: true)
     }
-    box.setFrameOrigin(origin)
     box.refresh = { [weak self] in self?.read() }
     box.showMenu = { [weak self] ev in
       guard let self = self, let view = self.panel.contentView else { return }
@@ -168,7 +168,12 @@ private struct DesktopCard: View {
       systemSymbolName: "waveform.path.ecg", accessibilityDescription: "Vasche Network Monitor")
     item.button?.image?.isTemplate = true
     item.menu = menu
-    live.updated = { [weak self] in self?.updateToolTip() }
+    live.updated = { [weak self] in
+      guard let self else { return }
+      self.screens()
+      self.initialOrigin = nil
+      self.updateToolTip()
+    }
     NSWorkspace.shared.notificationCenter.addObserver(
       self, selector: #selector(woke), name: NSWorkspace.didWakeNotification, object: nil)
     NSWorkspace.shared.notificationCenter.addObserver(
@@ -238,8 +243,9 @@ private struct DesktopCard: View {
   @objc func woke() { live.refresh() }
   @objc func screens() {
     guard let screen = panel.screen ?? NSScreen.main else { return }
-    panel.setFrameOrigin(
-      DesktopWindow.fit(panel.frame.origin, panel.frame.size, screen.visibleFrame))
+    let next = layout.frame(
+      in: screen.visibleFrame, enlarged: enlarged, origin: initialOrigin, previous: panel.frame)
+    if next != panel.frame { panel.setFrame(next, display: true) }
   }
   @objc func read() { live.refresh() }
   @objc func toggle() {
@@ -263,17 +269,14 @@ private struct DesktopCard: View {
   }
   @objc func scale() {
     defaults.set(!defaults.bool(forKey: "enlarged"), forKey: "enlarged")
-    let old = panel.frame
-    panel.setFrame(
-      NSRect(
-        x: old.maxX - size.width, y: old.maxY - size.height, width: size.width, height: size.height),
-      display: true)
+    initialOrigin = nil
     show()
     savePosition()
   }
   @objc func reset() {
     guard let v = NSScreen.main?.visibleFrame else { return }
-    panel.setFrameOrigin(NSPoint(x: v.maxX - size.width - 24, y: v.maxY - size.height - 24))
+    initialOrigin = nil
+    panel.setFrame(layout.frame(in: v, enlarged: enlarged), display: true)
     show()
     savePosition()
   }
